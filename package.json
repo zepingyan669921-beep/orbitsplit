@@ -1,0 +1,17 @@
+{
+  "name": "orbitsplit",
+  "version": "0.1.0",
+  "description": "Atomic revenue splits for AI-agent micropayments on Stellar",
+  "main": "src/orbitsplit.js",
+  "scripts": {
+    "demo": "node demo.js",
+    "test": "node --test"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "@stellar/stellar-sdk": "^17.5.0"
+  },
+  "type": "module"
+}

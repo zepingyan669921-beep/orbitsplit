@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OrbitSplit — atomic revenue splits on Stellar</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 2rem auto; max-width: 760px; padding: 0 1rem; color: #14213d; }
+  h1 { margin-bottom: .2rem; }
+  .sub { color: #5a6b8c; margin-top: 0; }
+  .row { display: flex; gap: .5rem; margin: 1.2rem 0; }
+  input { flex: 1; padding: .55rem .7rem; border: 1px solid #c4cede; border-radius: 8px; font-family: monospace; }
+  button { padding: .55rem 1rem; border: 0; border-radius: 8px; background: #14213d; color: #fff; cursor: pointer; }
+  .bar { display: flex; height: 34px; border-radius: 8px; overflow: hidden; margin: 1rem 0 .4rem; }
+  .seg { display: flex; align-items: center; justify-content: center; color: #fff; font-size: .85rem; min-width: 2.2rem; }
+  table { width: 100%; border-collapse: collapse; margin-top: 1rem; }
+  td, th { text-align: left; padding: .45rem .5rem; border-bottom: 1px solid #e3e9f4; font-size: .92rem; }
+  .mono { font-family: monospace; font-size: .82rem; word-break: break-all; }
+  .ok { color: #0a7d42; font-weight: 600; }
+  .err { color: #b3261e; }
+</style>
+</head>
+<body>
+<h1>OrbitSplit</h1>
+<p class="sub">One Stellar transaction atomically splits an AI-agent micropayment among every party owed a share. The transaction is the receipt.</p>
+
+<div class="row">
+  <input id="hash" value="e9554149f3a1bb50ad7b428743714e6a48d3443b0be75a9442b44cd6a0e3a355" aria-label="Transaction hash">
+  <button id="go">Verify split</button>
+</div>
+<div id="out">Loading the demo receipt from Stellar testnet…</div>
+
+<script>
+const HORIZON = 'https://horizon-testnet.stellar.org';
+const COLORS = ['#2a6fdb', '#7b4fd0', '#e08a00', '#0a7d42', '#c2185b', '#00838f'];
+const LABELS = {
+  GCMCVSWXFSDGH6C72T3QRZ4VCAEG4AT64REAATNBAJLCPWA3WYDMVWUJ: 'API provider',
+  GBJ55GB53AESZTTHL6DT5MNH5MYATCDPN3D3XYI6CHWLNLXMU35HVEAD: 'Model provider',
+  GBXZ34VV6T2ZNYB5U3JRYVEHSGKATKWDHG4HJ4UDOUGNKZNQQX7VC4TK: 'Platform fee',
+};
+
+async function verify(hash) {
+  const out = document.getElementById('out');
+  out.textContent = 'Fetching from Horizon testnet…';
+  try {
+    const [txRes, opsRes] = await Promise.all([
+      fetch(`${HORIZON}/transactions/${hash}`),
+      fetch(`${HORIZON}/transactions/${hash}/operations`),
+    ]);
+    if (!txRes.ok) throw new Error('transaction not found on testnet');
+    const tx = await txRes.json();
+    const ops = (await opsRes.json())._embedded.records.filter((o) => o.type === 'payment');
+    const total = ops.reduce((a, o) => a + Number(o.amount), 0);
+
+    const segs = ops.map((o, i) => {
+      const pct = (Number(o.amount) / total) * 100;
+      return `<div class="seg" style="background:${COLORS[i % COLORS.length]};width:${pct}%">${pct.toFixed(0)}%</div>`;
+    }).join('');
+    const rows = ops.map((o, i) => `<tr>
+      <td><span style="color:${COLORS[i % COLORS.length]}">■</span> ${LABELS[o.to] ?? 'Recipient'}</td>
+      <td class="mono">${o.to}</td>
+      <td>${Number(o.amount).toLocaleString()} XLM</td>
+    </tr>`).join('');
+
+    out.innerHTML = `
+      <p class="${tx.successful ? 'ok' : 'err'}">${tx.successful ? '✓ Settled atomically' : '✗ Failed'}
+        in ledger ${tx.ledger} · ${new Date(tx.created_at).toLocaleString()} · fee ${(tx.fee_charged / 1e7).toFixed(7)} XLM</p>
+      <div class="bar">${segs}</div>
+      <p>Total split: <strong>${total.toLocaleString()} XLM</strong> across ${ops.length} recipients in one transaction.</p>
+      <table><tr><th>Recipient</th><th>Account</th><th>Share</th></tr>${rows}</table>
+      <p class="mono">Payer: ${tx.source_account}<br>Memo (${tx.memo_type}): ${tx.memo ?? '—'}<br>
+      <a href="https://stellar.expert/explorer/testnet/tx/${hash}" target="_blank" rel="noopener">View on stellar.expert</a></p>`;
+  } catch (e) {
+    out.innerHTML = `<p class="err">${e.message}</p>`;
+  }
+}
+
+document.getElementById('go').addEventListener('click', () =>
+  verify(document.getElementById('hash').value.trim()));
+verify(document.getElementById('hash').value.trim());
+</script>
+</body>
+</html>
